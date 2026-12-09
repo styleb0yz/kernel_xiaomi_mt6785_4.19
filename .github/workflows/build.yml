@@ -14,13 +14,18 @@ jobs:
       - name: build
         run: |
           set -o pipefail
-          ls arch/arm64/configs/vendor | head -n 80
-          BASE=$(find arch/arm64/configs -type f -iname '*6785*' | head -n1)
-          echo "base: $BASE"
-          [ -n "$BASE" ] || { echo "NO BASE DEFCONFIG FOUND"; exit 1; }
-          B=${BASE#arch/arm64/configs/}
-          make O=out ARCH=arm64 LLVM=1 $B
-          make O=out ARCH=arm64 LLVM=1 vendor/begonia.config
+          F=arch/arm64/configs/vendor/begonia.config
+          echo "fragment lines: $(wc -l < $F)"
+          head -n 15 $F
+          OK=""
+          for D in defconfig gki_defconfig; do
+            rm -rf out
+            make O=out ARCH=arm64 LLVM=1 $D >/dev/null 2>&1 || continue
+            make O=out ARCH=arm64 LLVM=1 vendor/begonia.config >/dev/null 2>&1 || continue
+            if grep -q 'MT6785' out/.config; then OK=$D; break; fi
+          done
+          [ -n "$OK" ] || { echo "NO WORKING BASE"; make O=out ARCH=arm64 LLVM=1 defconfig 2>&1 | tail -n 5; make O=out ARCH=arm64 LLVM=1 vendor/begonia.config 2>&1 | tail -n 10; grep -c . out/.config; exit 1; }
+          echo "USING BASE: $OK"
           make -j$(nproc) O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- CLANG_TRIPLE=aarch64-linux-gnu- KCFLAGS="-Wno-error" 2>&1 | tee build.log
       - uses: actions/upload-artifact@v4
         if: always()
