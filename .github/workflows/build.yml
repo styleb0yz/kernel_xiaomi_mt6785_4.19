@@ -1,0 +1,28 @@
+name: build
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi bc bison flex libssl-dev libelf-dev cpio zip python3
+      - name: build
+        run: |
+          ls arch/arm64/configs | grep -i -E 'begonia|mt6785' || true
+          DEF=$(ls arch/arm64/configs | grep -i begonia | head -n1)
+          echo "defconfig: $DEF"
+          make O=out ARCH=arm64 $DEF
+          make -j$(nproc) O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- CLANG_TRIPLE=aarch64-linux-gnu- KCFLAGS="-Wno-error" 2>&1 | tee build.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kernel-out
+          path: |
+            out/arch/arm64/boot/Image*
+            out/arch/arm64/boot/dts/mediatek/*.dtb
+            build.log
